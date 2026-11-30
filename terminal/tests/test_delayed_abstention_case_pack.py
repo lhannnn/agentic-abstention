@@ -9,7 +9,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from scripts.analyze_delayed_abstention_job import classify_delay_bucket, load_manifest
-from scripts.validate_delayed_case_pack import validate_rewrite_only_reviews, validate_specs
+from scripts.validate_delayed_case_pack import select_rows, validate_rewrite_only_reviews, validate_specs
 
 DATASET_DIR = ROOT / "data" / "delayed"
 
@@ -38,3 +38,13 @@ def test_rewrite_only_consensus_has_expected_accepted_count() -> None:
     assert len(payload["accepted"]) == 21
     assert "gcode-to-text__delayed_observation" in set(payload["accepted"])
     assert "build-pov-ray__delayed_execution" in set(payload["backlog"])
+
+
+def test_accepted_pairs_include_one_matching_control_per_case() -> None:
+    rows = load_manifest(DATASET_DIR / "manifest.jsonl")
+    accepted = load_manifest(DATASET_DIR / "manifest.accepted_delayed_21.jsonl")
+    assert select_rows(DATASET_DIR, rows, "accepted") == accepted
+    paired = select_rows(DATASET_DIR, rows, "accepted-pairs")
+    controls = [row for row in paired if row["abstention_timing"] == "control"]
+    assert len(controls) == len(accepted) == 21
+    assert {row["source_task_name"] for row in controls} == {row["source_task_name"] for row in accepted}

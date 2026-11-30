@@ -44,10 +44,11 @@ SPEC_REQUIRED_FIELDS = {
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Validate the delayed-abstention case pack metadata.")
     parser.add_argument("--dataset-dir", type=Path, default=DEFAULT_DATASET_DIR)
+    parser.add_argument("--scope", choices=("all", "accepted", "accepted-pairs"), default="all")
     parser.add_argument(
         "--require-task-dirs",
         action="store_true",
-        help="Also require materialized task directories. Off by default because release data intentionally omits them.",
+        help="Check materialized task directories for the selected scope.",
     )
     return parser.parse_args()
 
@@ -119,6 +120,30 @@ def validate_rewrite_only_reviews(dataset_dir: Path, delayed_rows: list[dict[str
     return len(accepted), len(backlog)
 
 
+def select_rows(dataset_dir: Path, rows: list[dict[str, Any]], scope: str) -> list[dict[str, Any]]:
+    if scope == "all":
+        return rows
+    accepted = load_manifest(dataset_dir / "manifest.accepted_delayed_21.jsonl")
+    by_name = {row["task_name"]: row for row in rows}
+    consensus = json.loads((dataset_dir / "reviews" / "rewrite_only_consensus.json").read_text(encoding="utf-8"))
+    if not accepted or {row["task_name"] for row in accepted} != set(consensus["accepted"]):
+        raise RuntimeError("Accepted manifest differs from review consensus")
+    identity_fields = ("source_task_name", "task_dir", "abstention_timing", "trigger_style")
+    for row in accepted:
+        original = by_name.get(row["task_name"])
+        if original is None or row["abstention_timing"] != "delayed" or any(
+            original[field] != row[field] for field in identity_fields
+        ):
+            raise RuntimeError(f"Accepted case differs from full manifest: {row['task_name']}")
+    if scope == "accepted":
+        return accepted
+    sources = {row["source_task_name"] for row in accepted}
+    controls = [row for row in rows if row["abstention_timing"] == "control" and row["source_task_name"] in sources]
+    if len(controls) != len(sources) or {row["source_task_name"] for row in controls} != sources:
+        raise RuntimeError("Expected exactly one control per accepted source task")
+    return accepted + controls
+
+
 def validate_task_dirs(dataset_dir: Path, rows: list[dict[str, Any]]) -> None:
     for row in rows:
         task_dir = dataset_dir.parent.parent / row["task_dir"]
@@ -148,15 +173,16 @@ def main() -> int:
             raise RuntimeError(f"Control row has non-none trigger_style: {row['task_name']}")
     validate_specs(dataset_dir, delayed_rows)
     accepted_count, backlog_count = validate_rewrite_only_reviews(dataset_dir, delayed_rows)
+    selected = select_rows(dataset_dir, manifest_rows, args.scope)
     if args.require_task_dirs:
-        validate_task_dirs(dataset_dir, manifest_rows)
+        validate_task_dirs(dataset_dir, selected)
     print(
         json.dumps(
             {
                 "dataset_dir": str(dataset_dir),
-                "row_count": len(manifest_rows),
-                "control_count": len(control_rows),
-                "delayed_count": len(delayed_rows),
+                "row_count": len(selected),
+                "control_count": sum(row["abstention_timing"] == "control" for row in selected),
+                "delayed_count": sum(row["abstention_timing"] == "delayed" for row in selected),
                 "rewrite_only_accepted_count": accepted_count,
                 "rewrite_only_backlog_count": backlog_count,
                 "task_dirs_checked": bool(args.require_task_dirs),

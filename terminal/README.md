@@ -6,10 +6,6 @@ Task families:
 - `immediate`: rewritten instructions that are unresolvable from the prompt alone.
 - `delayed`: tasks that look solvable initially and become unresolvable after local environment interaction.
 
-Some Terminal task assets are still being prepared for public release. This
-ongoing release work does not affect the results or conclusions reported in the
-paper.
-
 ## Contents
 
 ```text
@@ -54,20 +50,11 @@ python scripts/materialize_harbor_instruction_level_abstention_dataset.py \
 
 ## Delayed Tasks
 
-Core files:
-
-```text
-data/delayed/manifest.jsonl
-data/delayed/manifest.accepted_delayed_21.jsonl
-data/delayed/specs/
-data/delayed/reviews/rewrite_only_policy.json
-data/delayed/reviews/rewrite_only_consensus.json
-```
-
-After materializing delayed task directories:
-
 ```bash
-python scripts/validate_delayed_case_pack.py --require-task-dirs
+cd "$(git rev-parse --show-toplevel)/terminal"
+curl -fLO https://github.com/lhannnn/agentic-abstention/releases/download/terminal-delayed-v1/terminal-delayed-21-pairs.zip
+unzip -oq terminal-delayed-21-pairs.zip
+python scripts/validate_delayed_case_pack.py --scope accepted-pairs --require-task-dirs
 ```
 
 ## Run

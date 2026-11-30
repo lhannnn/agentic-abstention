@@ -18,4 +18,4 @@ Default cache path:
 
 Override with `--cache-root`.
 
-Delayed task directories are reconstructed from the upstream task plus `data/delayed/specs/`.
+[Download the delayed tasks](../README.md#delayed-tasks)
